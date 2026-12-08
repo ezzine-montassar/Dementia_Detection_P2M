@@ -1,0 +1,263 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\geometry{margin=2.5cm}
+
+\title{Description des fichiers -- Detection de la demence}
+\author{\textit{Montassar EZZINE}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Vue generale}
+Ce document decrit le role de chaque fichier principal du projet, de la collecte
+des donnees jusqu'a l'entrainement et l'evaluation du modele.
+
+\section*{Fichiers principaux}
+\begin{longtable}{@{}p{0.38\textwidth}p{0.58\textwidth}@{}}
+\toprule
+\textbf{Fichier} & \textbf{Role} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Fichier} & \textbf{Role} \\
+\midrule
+\endhead
+
+glasses\_cleaning.py &
+Filtre le CSV pour conserver uniquement les videos sans lunettes. \\
+\addlinespace
+
+download\_videos.py &
+Telecharge les videos YouTube par classe a partir du CSV. \\
+\addlinespace
+
+timeTrack.py &
+Detecte les segments video avec visage visible (detection ou mesh). \\
+\addlinespace
+
+batch\_process.py &
+Applique timeTrack sur un lot de videos et exporte un Excel de segments. \\
+\addlinespace
+
+openface\_batch\_extract.py &
+Extrait les CSV OpenFace pour toutes les videos (FeatureExtraction). \\
+\addlinespace
+
+preprocess\_segments\_sliding\_window.py &
+Pipeline en deux passes pour extraire des clips depuis les segments Excel. \\
+\addlinespace
+
+assign\_person\_ids.py &
+Attribue un \texttt{person\_id} par correspondance de visages. \\
+\addlinespace
+
+Timesformer/dataset\_builder.py &
+Construit les splits train/val/test (70/20/10) de facon stratifiee. \\
+\addlinespace
+
+Timesformer/kfold\_person\_split.py &
+Construit $k$ folds de validation croisee disjoints par personne. \\
+\addlinespace
+
+Timesformer/dementia\_clip\_dataset.py &
+Dataset PyTorch + sampling temporel + augmentations. \\
+\addlinespace
+
+Timesformer/train.py &
+Entrainement TimeSformer avec gel/degel progressif et early stopping. \\
+\addlinespace
+
+Timesformer/train\_final.py &
+Wrapper : fusionne train+val, entraine le modele final, evalue sur test. \\
+\addlinespace
+
+Timesformer/run\_kfold.py &
+Wrapper : lance train.py + evaluate.py sur chaque fold. \\
+\addlinespace
+
+Timesformer/summarize\_kfold.py &
+Agrege les resultats d'un run k-fold (moyenne, ecart-type, meilleur fold). \\
+\addlinespace
+
+Timesformer/evaluate.py &
+Evaluation complete (rapport, confusion matrix, ROC, results\_eval.json). \\
+\addlinespace
+
+requirements.txt &
+Liste des dependances Python. \\
+\bottomrule
+\end{longtable}
+
+\section*{Flux global du projet}
+\begin{enumerate}[leftmargin=1.5em]
+\item Filtrer le CSV -- \texttt{glasses\_cleaning.py}
+\item Telecharger les videos -- \texttt{download\_videos.py}
+\item Detecter les segments visage -- \texttt{timeTrack.py} / \texttt{batch\_process.py}
+\item Generer les CSV OpenFace (optionnel) -- \texttt{openface\_batch\_extract.py}
+\item Extraire les clips -- \texttt{preprocess\_segments\_sliding\_window.py}
+\item Attribuer les \texttt{person\_id} (optionnel) -- \texttt{assign\_person\_ids.py}
+\item Construire les splits -- \texttt{dataset\_builder.py} ou \texttt{kfold\_person\_split.py}
+\item Entrainement -- \texttt{train.py}, puis \texttt{train\_final.py} / \texttt{run\_kfold.py}
+\item Evaluation -- \texttt{evaluate.py}, puis \texttt{summarize\_kfold.py}
+\end{enumerate}
+
+\section*{Descriptions detaillees par fichier}
+
+\subsection*{glasses\_cleaning.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Lit le CSV d'origine et conserve les lignes avec \texttt{glasses = no}.
+\item Ecrit un nouveau CSV filtre.
+\item Sert de pre-filtrage avant le telechargement des videos.
+\item \textbf{Entree :} \texttt{youtube\_dementia\_database.csv}
+\item \textbf{Sortie :} \texttt{YTDemtalk\_filtred.csv}
+\end{itemize}
+
+\subsection*{download\_videos.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Telecharge les videos YouTube listees dans le CSV via \texttt{yt-dlp}.
+\item Sauvegarde dans \texttt{downloaded\_videos/dementia} et \texttt{downloaded\_videos/normotypical}.
+\item Conserve l'ordre du CSV via des noms de fichiers indexes.
+\item Mode \texttt{--resume} ; les echecs sont journalises dans \texttt{failed\_downloads.txt}.
+\item \textbf{Entree :} \texttt{YTDemtalk\_filtred.csv}
+\item \textbf{Sortie :} \texttt{downloaded\_videos/} (MP4 par classe)
+\end{itemize}
+
+\subsection*{timeTrack.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Detecte les segments ou le visage est clairement visible.
+\item Supporte deux backends : detection rapide ou face mesh.
+\item Accepte fichiers locaux ou URL YouTube (download/stream).
+\item Retourne des segments propres avec lissage des gaps.
+\item \textbf{Entree :} video MP4 (ou URL)
+\item \textbf{Sortie :} liste de segments (console) + API importable
+\end{itemize}
+
+\subsection*{batch\_process.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Applique \texttt{timeTrack.process\_video} sur tout le CSV.
+\item Genere un Excel a deux feuilles (Dementia / Normotypical).
+\item Automatise la segmentation a grande echelle.
+\item \textbf{Entree :} CSV videos + dossier videos
+\item \textbf{Sortie :} \texttt{segments\_visage.xlsx}
+\end{itemize}
+
+\subsection*{openface\_batch\_extract.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Lance OpenFace \texttt{FeatureExtraction} sur toutes les videos MP4.
+\item Genere un CSV par video dans \texttt{openface\_csv/}.
+\item Supprime les anciens CSV avant de relancer le batch.
+\item \textbf{Entree :} \texttt{downloaded\_videos/} (MP4)
+\item \textbf{Sortie :} \texttt{openface\_csv/*.csv}
+\end{itemize}
+
+\subsection*{preprocess\_segments\_sliding\_window.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Pipeline en deux passes avec controles stricts.
+\item Passe 1 : localisation des pics expressifs depuis l'Excel
+      (MediaPipe Face Landmarker + seuil base MAD).
+\item Passe 2 : selection equilibree par classe + extraction des clips de
+      10 frames (stride 3).
+\item Effectue le recadrage stable et le resize 224x224 pendant l'extraction.
+\item Produit des logs d'audit (\texttt{NO\_FACE}, biais de classe, \texttt{failed\_items.csv}).
+\item Peut utiliser OpenFace via \texttt{--use-openface}.
+\item \textbf{Entree :} Excel segments + videos (optionnel : CSV OpenFace)
+\item \textbf{Sortie :} clips PNG par classe + \texttt{selected\_sequences.csv} + logs
+\end{itemize}
+
+\subsection*{assign\_person\_ids.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Assigne un \texttt{person\_id} conservateur via correspondance de visages.
+\item Utilise InsightFace + seuils cosinus stricts et un controle de marge.
+\item Evite les fuites de sujet entre train/val/test.
+\item \textbf{Entree :} CSV filtre + videos \texttt{downloaded\_videos/}
+\item \textbf{Sortie :} CSV enrichi avec \texttt{person\_id}
+\end{itemize}
+
+\subsection*{Timesformer/dataset\_builder.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Construit les splits train/val/test (70/20/10).
+\item Split au niveau personne si \texttt{person\_id} disponible.
+\item Equilibre les clips par classe via interleaving.
+\item \textbf{Entree :} clips classes + CSV personnes (optionnel)
+\item \textbf{Sortie :} \texttt{splits/train.json}, \texttt{val.json}, \texttt{test.json}
+\end{itemize}
+
+\subsection*{Timesformer/kfold\_person\_split.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Meme logique de regroupement par personne, mais produit $k$ folds de
+      validation croisee au lieu d'un seul split.
+\item \textbf{Entree :} clips classes + CSV personnes (optionnel)
+\item \textbf{Sortie :} \texttt{splits\_kfold/fold\_XX/\{train,val,test\}.json}
+\end{itemize}
+
+\subsection*{Timesformer/dementia\_clip\_dataset.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Dataset PyTorch pour TimeSformer.
+\item Charge les clips et retourne un tenseur au format \texttt{[T,C,H,W]}.
+\item Ajoute jitter temporel et drop de frames (train uniquement).
+\item Augmentations spatiales fortes sur train, deterministes sur val/test.
+\item \textbf{Entree :} \texttt{splits/*.json} + dossiers de frames
+\item \textbf{Sortie :} batches PyTorch \texttt{video}, \texttt{label}
+\end{itemize}
+
+\subsection*{Timesformer/train.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Entraine TimeSformer en classification binaire.
+\item Supporte class weights, gradient checkpointing et courbe de loss.
+\item Degel progressif : backbone gele, degel des derniers blocks sur plateau.
+\item Sauvegarde le meilleur checkpoint sur \texttt{val\_loss} et evalue sur test.
+\item \textbf{Entree :} \texttt{splits/*.json} + frames
+\item \textbf{Sortie :} \texttt{best\_model.pt}, \texttt{results.json}, \texttt{tb\_logs/}
+\end{itemize}
+
+\subsection*{Timesformer/train\_final.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Fusionne \texttt{train.json} + \texttt{val.json} pour entrainer un modele
+      final sur toutes les donnees disponibles, puis l'evalue sur le test set.
+\item N'implemente pas l'entrainement : appelle \texttt{train.py} et
+      \texttt{evaluate.py} en sous-processus (a lancer depuis \texttt{Timesformer/}).
+\item \textbf{Entree :} \texttt{splits/*.json}
+\item \textbf{Sortie :} \texttt{runs/final/} (checkpoint + evaluation)
+\end{itemize}
+
+\subsection*{Timesformer/run\_kfold.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Lance un cycle \texttt{train.py} + \texttt{evaluate.py} par \texttt{fold\_XX}.
+\item Affiche l'accuracy et la balanced accuracy moyennes sur tous les folds.
+\item \textbf{Entree :} \texttt{splits\_kfold/}
+\item \textbf{Sortie :} \texttt{runs\_kfold/fold\_XX/}
+\end{itemize}
+
+\subsection*{Timesformer/summarize\_kfold.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Agrege les resultats d'un run k-fold : moyenne, ecart-type et meilleur
+      fold selon la metrique choisie.
+\item \textbf{Entree :} dossier de sortie de \texttt{run\_kfold.py}
+\item \textbf{Sortie :} resume console
+\end{itemize}
+
+\subsection*{Timesformer/evaluate.py}
+\begin{itemize}[leftmargin=1.2em]
+\item Charge un checkpoint et evalue sur le test set.
+\item Genere rapport de classification, matrice de confusion, ROC et scores par classe.
+\item Supporte la selection de seuil (\texttt{argmax}, \texttt{fixed}, \texttt{auto}).
+\item \textbf{Entree :} checkpoint + \texttt{splits/test.json}
+\item \textbf{Sortie :} \texttt{results\_eval.json} + figures PNG
+\end{itemize}
+
+\subsection*{requirements.txt}
+\begin{itemize}[leftmargin=1.2em]
+\item Liste complete des dependances Python pour le pipeline de preprocessing.
+\item \texttt{Timesformer/requirements.txt} ne contient que les dependances
+      d'entrainement/evaluation.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,240 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\geometry{margin=2.5cm}
+
+\title{README complet du projet -- Detection de la demence}
+\author{\textit{Montassar EZZINE}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\textit{Documentation detaillee d'origine (francais). Pour la version a jour et
+synthetique, voir le \texttt{README.md} a la racine du depot.}
+\end{center}
+
+\section*{Objectif}
+Construire un pipeline complet de preparation des donnees et d'entrainement d'un
+modele TimeSformer pour la classification binaire : \textbf{normotypical} vs \textbf{dementia}.
+
+\section*{Structure du projet (resume)}
+\begin{itemize}[leftmargin=1.2em]
+\item Telechargement des videos YouTube
+\item Segmentation face-visible
+\item Extraction des clips micro-expressions
+\item Recadrage / redimensionnement des visages
+\item Construction des splits (train/val/test)
+\item Entrainement du modele
+\item Evaluation (rapport, matrices, ROC)
+\end{itemize}
+
+\section*{Prerequis}
+\begin{itemize}[leftmargin=1.2em]
+\item Python 3.10+
+\item GPU (recommande)
+\item Dependances : voir \texttt{Timesformer/requirements.txt}
+\end{itemize}
+
+\section*{Installation des dependances}
+\begin{verbatim}
+pip install -r Timesformer/requirements.txt
+\end{verbatim}
+
+\section*{Etape 0 -- Filtrage CSV (sans lunettes)}
+Script : \texttt{glasses\_cleaning.py}
+
+\begin{verbatim}
+python glasses_cleaning.py
+\end{verbatim}
+
+\textbf{Entree :} \texttt{YTDemtalk.csv}
+
+\textbf{Sortie :} \texttt{YTDemtalk\_filtred.csv}
+
+\section*{Etape 1 -- Telechargement des videos}
+Script : \texttt{download\_videos.py}
+
+\begin{verbatim}
+python download_videos.py --csv YTDemtalk_filtred.csv --output downloaded_videos
+\end{verbatim}
+
+\textbf{Entree :} \texttt{YTDemtalk\_filtred.csv}
+
+\textbf{Sortie :} \texttt{downloaded\_videos/dementia}, \texttt{downloaded\_videos/normotypical}
+
+\section*{Etape 2 -- Segmentation face-visible}
+Script : \texttt{timeTrack.py} (ou \texttt{batch\_process.py} pour un lot)
+
+\begin{verbatim}
+python timeTrack.py --video path/to/video.mp4
+\end{verbatim}
+
+\begin{verbatim}
+python batch_process.py --csv YTDemtalk_filtred.csv --output segments_visage.xlsx
+\end{verbatim}
+
+\textbf{Entree :} videos MP4 (fichiers locaux ou liens du CSV)
+
+\textbf{Sortie :} segments (console) ou \texttt{segments\_visage.xlsx}
+
+\section*{Etape 3 -- Extraction OpenFace (CSV)}
+Script : \texttt{openface\_batch\_extract.py}
+
+\begin{verbatim}
+python openface_batch_extract.py
+\end{verbatim}
+
+\textbf{Entree :} \texttt{downloaded\_videos/} (MP4)
+
+\textbf{Sortie :} \texttt{openface\_csv/*.csv}
+
+\section*{Etape 4 -- Extraction des clips micro-expressions}
+Script : \texttt{preprocess\_segments\_sliding\_window.py}
+
+\begin{verbatim}
+python preprocess_segments_sliding_window.py \
+  --use-openface \
+  --openface-dir openface_csv \
+  --video-dir downloaded_videos
+\end{verbatim}
+
+\textbf{Entree :} segments Excel + videos (optionnel : CSV OpenFace)
+
+\textbf{Sortie :} clips PNG par classe (dossiers de clips)
+
+\section*{Etape 5 -- Face crop + resize (OBSOLETE)}
+\textbf{Note :} cette etape n'est plus necessaire. Le script
+\texttt{face\_crop\_resize.py} a ete remplace par
+\texttt{preprocess\_segments\_sliding\_window.py}, qui effectue desormais le
+recadrage et le resize 224x224 directement pendant l'extraction des clips
+(Etape 4). Cette section est conservee a titre documentaire uniquement.
+
+\begin{verbatim}
+python face_crop_resize.py --src seperated_dataset --dst seperated_dataset_224
+\end{verbatim}
+
+\textbf{Entree :} clips PNG (non recadres)
+
+\textbf{Sortie :} clips PNG recadres en 224x224
+
+\section*{Etape 6 -- Assignation des personnes (optionnel)}
+Script : \texttt{assign\_person\_ids.py}
+Utile pour eviter les fuites entre train/val/test.
+
+\begin{verbatim}
+python assign_person_ids.py \
+  --csv YTDemtalk_filtred.csv \
+  --videos-root downloaded_videos \
+  --output YTDemtalk_filtred_with_person.csv \
+  --sample-seconds 10 \
+  --progress-every 5
+\end{verbatim}
+
+\textbf{Entree :} CSV filtre + videos \texttt{downloaded\_videos/}
+
+\textbf{Sortie :} \texttt{YTDemtalk\_filtred\_with\_person.csv}
+
+\section*{Etape 7 -- Construction des splits}
+Script : \texttt{Timesformer/dataset\_builder.py}
+
+\begin{verbatim}
+python Timesformer/dataset_builder.py \
+  --root seperated_dataset_224 \
+  --persons_csv YTDemtalk_filtred_with_person.csv \
+  --out_dir splits \
+  --train_ratio 0.70 --val_ratio 0.20 --seed 42
+\end{verbatim}
+
+\textbf{Entree :} clips classes (ex. \texttt{seperated\_dataset\_224}) + CSV personnes
+
+\textbf{Sortie :} \texttt{splits/train.json}, \texttt{splits/val.json}, \texttt{splits/test.json}
+
+
+\section*{Setup d'entrainement}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Epochs & \textbf{20} \\
+Learning rate & \textbf{1e-4} \\
+Batch size & \textbf{4} \\
+Num frames & \textbf{8} \\
+Image size & \textbf{224} \\
+Weight decay & \textbf{1e-4 (defaut)} \\
+Class weights & \textbf{oui} \\
+Split & \textbf{train 70\% / val 20\% / test 10\%} \\
+Seed & \textbf{42} \\
+\bottomrule
+\end{tabular}
+
+\section*{Modele}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Architecture & \textbf{TimeSformer} \\
+Pre-entraine & \textbf{facebook/timesformer-base-finetuned-k400} \\
+\bottomrule
+\end{tabular}
+
+\section*{Strategie de gel/degel}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Freeze backbone & \textbf{oui} \\
+Unfreeze strategy & \textbf{plateau} \\
+Freeze epochs & \textbf{3 (defaut)} \\
+Unfreeze last blocks & \textbf{4} \\
+Unfreeze metric & \textbf{val\_loss} \\
+Unfreeze patience & \textbf{2} \\
+\bottomrule
+\end{tabular}
+
+\section*{Augmentation temporelle}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Temporal jitter max & \textbf{2 (defaut)} \\
+Drop prob & \textbf{0.15 (defaut)} \\
+Min keep & \textbf{6 (defaut)} \\
+\bottomrule
+\end{tabular}
+
+\section*{Commande d'entrainement}
+\begin{verbatim}
+python Timesformer/train.py \
+  --splits_dir splits \
+  --output_dir runs/exp1 \
+  --epochs 20 --batch_size 4 --num_frames 8 --lr 1e-4 \
+  --use_class_weights --freeze_backbone \
+  --unfreeze_last_blocks 4 --unfreeze_strategy plateau \
+  --unfreeze_metric val_loss --unfreeze_patience 2
+\end{verbatim}
+
+\section*{Evaluation}
+Seuil auto base sur \texttt{balanced\_accuracy}.
+
+\begin{verbatim}
+python Timesformer/evaluate.py \
+  --checkpoint runs/exp1/best_model.pt \
+  --splits_dir splits \
+  --output_dir runs/exp1/eval \
+  --batch_size 4 --num_frames 8 --num_workers 6 \
+  --hf_model_id facebook/timesformer-base-finetuned-k400 \
+  --threshold_mode auto --auto_metric balanced_accuracy
+\end{verbatim}
+
+\section*{Resultats}
+\begin{itemize}[leftmargin=1.2em]
+\item Rapport de classification
+\item Matrice de confusion (counts + normalized)
+\item Courbe ROC
+\end{itemize}
+
+\section*{Notes}
+\begin{itemize}[leftmargin=1.2em]
+\item Les chemins peuvent etre adaptes selon l’environnement.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,67 @@
+# --- Python environments / caches ---
+.venv/
+.venv311/
+__pycache__/
+*.pyc
+*.pyo
+
+# --- Raw & derived data (large, and/or not redistributable) ---
+# Raw scraped videos (tens of GB, third-party YouTube content)
+downloaded_videos/
+# OpenFace per-video feature CSVs (derived, regenerable from downloaded_videos/)
+openface_csv/
+# Auto-downloaded MediaPipe model weights (fetched on first run by timeTrack.py /
+# preprocess_segments_sliding_window.py)
+models/
+# Extracted clip datasets (regenerable via the preprocessing scripts)
+seperated_dataset/
+seperated_dataset_224/
+seperated_dataset_v2/
+# Generated train/val/test split manifests
+splits/
+splits_kfold/
+splits_kfold*/
+
+# --- Dataset manifests containing identifiable/demographic/health info ---
+# Not published: these map real YouTube videos to health-status + demographic
+# labels for identifiable individuals. Kept locally only.
+YTDemtalk.csv
+YTDemtalk_filtred.csv
+YTDemtalk_filtred_with_person.csv
+youtube_dementia_database.csv
+youtube_links.csv
+segments_visage.xlsx
+segmants_visage.xlsx
+selected_sequences.csv
+selected_candidates.csv
+failed_items.csv
+failed_downloads.txt
+preprocess_log.txt
+*.log
+image statique/
+
+# --- Training run outputs (checkpoints, logs, generated figures) ---
+runs/
+runs_kfold/
+run_kfold_freez/
+result_kfold*/
+results_kfold*/
+eval_output/
+*.pt
+*.pth
+tb_logs/
+
+# --- Superseded/experimental scripts kept locally, not published ---
+# (hardcoded machine-specific paths / replaced by preprocess_segments_sliding_window.py)
+extract_clips_au.py
+face_crop_resize.py
+find_no_glasses.py
+
+# --- Script d'aide local (non publie) ---
+# Helper de publication initiale : contient/attend des infos de compte,
+# aucun interet dans le depot publie.
+setup_github.sh
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db

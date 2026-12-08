@@ -1,0 +1,29 @@
+name: syntax-check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Heavy deps (torch, mediapipe, insightface) are intentionally NOT installed:
+      # this job only guards against syntax errors, which needs no imports.
+      - name: Byte-compile all pipeline scripts
+        run: python -m compileall -q . -x '\.venv|__pycache__'

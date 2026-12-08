@@ -1,0 +1,11 @@
+torch
+torchvision
+transformers
+timm
+einops
+scikit-learn
+matplotlib
+seaborn
+tensorboard
+tqdm
+pillow
